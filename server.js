@@ -119,6 +119,8 @@ function formatBytes (bytes) {
 }
 
 async function freeSpace (dir) {
+  // statfs needs Node 18.15 or newer; on older Node skip the check
+  if (!fs.promises.statfs) return Infinity
   const { bavail, bsize } = await fs.promises.statfs(dir)
   return bavail * bsize
 }
@@ -209,6 +211,51 @@ function getGenre (row) {
     'mood',
     'Mood'
   ])
+}
+
+// Read a CSV row's track details from whichever column names the exporter used
+function readTrack (row) {
+  const title = getField(row, [
+    'title',
+    'Title',
+    'track',
+    'Track',
+    'track_name',
+    'Track Name',
+    'trackName',
+    'name',
+    'Name',
+    'song',
+    'Song'
+  ])
+
+  const artist = getField(row, [
+    'artist',
+    'Artist',
+    'artists',
+    'Artists',
+    'artist_name',
+    'Artist Name',
+    'Artist Name(s)', // Exportify
+    'singer',
+    'Singer',
+    'performer',
+    'Performer'
+  ])
+
+  const album = getField(row, [
+    'album',
+    'Album',
+    'album_name',
+    'Album Name',
+    'albumName',
+    'record',
+    'Record',
+    'release',
+    'Release'
+  ])
+
+  return { title, artist, album, year: getYear(row), genre: getGenre(row) }
 }
 
 // 1) Download MP3 audio only (no metadata, no thumbnail)
@@ -466,11 +513,16 @@ async function removeJob (job) {
   await fs.promises.rm(job.tempFolder, { recursive: true, force: true })
 }
 
+// Keep a failed job around so the page can show why it failed; only its
+// files go now. Deleting it here made the next poll a 404, which the page
+// could only report as "Lost track of the job".
 function failJob (job, message) {
   console.log(message)
   job.status = 'error'
   job.error = message
-  removeJob(job).catch(() => {})
+  fs.promises.rm(job.tempFolder, { recursive: true, force: true }).catch(() => {})
+  clearTimeout(job.expiry)
+  job.expiry = setTimeout(() => jobs.delete(job.id), JOB_TTL_MS)
 }
 
 // Poll a job's progress
@@ -531,6 +583,19 @@ app.post('/upload', upload.single('csv'), (req, res) => {
 async function runJob (job, songs, userQuality) {
   const { tempFolder, failures } = job
 
+  // A CSV whose columns we can't read would otherwise skip every row and end
+  // in a vague "No songs could be downloaded", so say which columns it has.
+  if (!songs.some((s) => { const t = readTrack(s); return t.title && t.artist })) {
+    const columns = Object.keys(songs[0]).map((k) => k.trim()).filter(Boolean)
+    failJob(
+      job,
+      "Couldn't find the song title and artist columns in this CSV. " +
+        `Its columns are: ${columns.join(', ') || 'none'}. ` +
+        'Name them like "Title" and "Artist", or export the playlist again.'
+    )
+    return
+  }
+
   // wait for the yt-dlp update check before touching the binary
   await ytDlpReady
 
@@ -555,49 +620,7 @@ async function runJob (job, songs, userQuality) {
   for (const s of songs) {
     trackNumber++
     try {
-      // UNIVERSAL FIELD DETECTION
-
-      const title = getField(s, [
-        'title',
-        'Title',
-        'track',
-        'Track',
-        'track_name',
-        'Track Name',
-        'trackName',
-        'name',
-        'Name',
-        'song',
-        'Song'
-      ])
-
-      const artist = getField(s, [
-        'artist',
-        'Artist',
-        'artists',
-        'Artists',
-        'artist_name',
-        'Artist Name',
-        'singer',
-        'Singer',
-        'performer',
-        'Performer'
-      ])
-
-      const album = getField(s, [
-        'album',
-        'Album',
-        'album_name',
-        'Album Name',
-        'albumName',
-        'record',
-        'Record',
-        'release',
-        'Release'
-      ])
-
-      const year = getYear(s)
-      const genre = getGenre(s)
+      const { title, artist, album, year, genre } = readTrack(s)
 
       if (!title || !artist) {
         console.log('Skipping row (no title/artist):', s)
