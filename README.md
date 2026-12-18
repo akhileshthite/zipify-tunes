@@ -1,6 +1,6 @@
 # ZipifyTunes
 
-Convert any playlist CSV into a local ZIP of MP3 files with **album art** and **metadata** (title, artist, album, year, genre).
+Convert any playlist CSV into a local ZIP of opus files with **album art** and **metadata** (title, artist, album, year, genre).
 Everything runs **locally** on your machine.
 
 Tired of streaming algorithms deciding what you should listen to?<br>
@@ -8,7 +8,7 @@ Tired of losing playlists, rising subscription prices, or limited offline access
 ZipifyTunes lets you take back control; your music, your files, your way.
 
 <div align="left">
-    <img src="./demo.png" width="1000" alt="Screenshot showing ZipifyTunes web interface on PeerSky Browser on the right and the generated MP3 files with album art in Finder on the left.">
+    <img src="./demo.png" width="1000" alt="Screenshot showing ZipifyTunes web interface on PeerSky Browser on the right and the generated opus files with album art in Finder on the left.">
 </div>
 
 ## What it does
@@ -17,8 +17,7 @@ ZipifyTunes lets you take back control; your music, your files, your way.
 - For each row, it:
   - Reads **title**, **artist**, **album**, **year**, **genre** (from many possible column names)
   - Searches the track on **YouTube**
-  - Downloads the audio as **MP3** using `youtube-dl-exec` / `yt-dlp`
-  - Fetches square **album art** from the **iTunes Search API**
+  - Downloads the audio as **opus** using `youtube-dl-exec` / `yt-dlp`
   - Writes **ID3 tags** (title, artist, album, year, genre) and embeds the cover
 - Zips everything into `songs.zip` for you to download from the browser
 
@@ -26,11 +25,10 @@ ZipifyTunes lets you take back control; your music, your files, your way.
 
 - **Upload:** The CSV you upload is stored briefly in `/uploads/` by `multer` and removed when the process finishes
 - **Search:** `yt-search` finds the best matching YouTube video for each track
-- **Download:** `youtube-dl-exec` (yt-dlp) downloads and converts audio to MP3 (saved temporarily inside an auto-generated folder like `mp3s_123456789/`). The server runs `yt-dlp -U` on startup, because YouTube keeps changing how it serves audio and an outdated yt-dlp fails every download with `HTTP Error 403: Forbidden`
-- **Covers:** iTunes Search API provides square artwork, verified against the track's title and artist so a wrong cover is never embedded; if iTunes doesn't have the track, the YouTube thumbnail is centre-cropped to a square instead
+- **Download:** `youtube-dl-exec` (yt-dlp) downloads and converts audio to opus  (saved temporarily inside an auto-generated folder like `opus s_123456789/`)
+- **Covers:** iTunes Search API provides square artwork, saved temporarily then embedded
 - **Tagging:** `ffmpeg` writes ID3 tags: title, artist, album, year, genre + embedded cover
-- **Packaging:** `archiver` builds a ZIP of all generated MP3s and streams it back to your browser
-- **Disk space:** a run needs about twice the playlist size free (the temp MP3s plus the ZIP your browser saves), so roughly 20 MB per track. ZipifyTunes checks this up front and refuses with a clear message instead of handing back a truncated ZIP
+- **Packaging:** `archiver` builds a ZIP of all generated opus's and streams it back to your browser
 
 ## Install & run
 
@@ -39,7 +37,7 @@ Make sure you have Node.js installed:
 👉 https://nodejs.org
 
 ### ffmpeg
-FFmpeg handles audio processing, including embedding album art, writing MP3 metadata (ID3 tags), and packaging the final audio stream without re-encoding. It’s required because yt-dlp only downloads audio. FFmpeg does the tagging, cover embedding, and final MP3 formatting.
+FFmpeg handles audio processing, including embedding album art, writing opus metadata (ID3 tags), and packaging the final audio stream without re-encoding. It’s required because yt-dlp only downloads audio. FFmpeg does the tagging, cover embedding, and final opus  formatting.
 
 macOS (Homebrew):
 ```bash
@@ -69,7 +67,7 @@ cd zipify-tunes
 npm install
 
 # start the local server
-npm start
+npm run dev
 
 # then open 
 http://localhost:3000
@@ -85,19 +83,19 @@ http://localhost:3000
 
 3. Choose your CSV file
 
-4. Pick your MP3 quality (128 / 192 / 256 / 320 kbps or “Best”)
+4. Pick your opus quality (128 / 192 / 256 / 320 kbps or “Best”)
 
-5. Click Download MP3s
+5. Click Download opus's
 
 6. Wait for the progress bar to reach 100%
 
 7. Your browser will download `songs.zip` containing:
-    - MP3s with:
+    - opus's with:
         - Clean file names
         - Embedded album cover
         - Title / Artist / Album / Year / Genre tags
 
-If you want to access your music from anywhere, you can use the [PeerSky Browser](https://github.com/p2plabsxyz/peersky-browser) and upload the generated ZIP from ZipifyTunes to [IPFS](https://docs.ipfs.tech/concepts/what-is-ipfs/) or [Hypercore](https://holepunch.to/). Then you can stream or download your MP3s through [public HTTP gateways](https://ipfs.github.io/public-gateway-checker/) directly on your phone.
+If you want to access your music from anywhere, you can use the [PeerSky Browser](https://github.com/p2plabsxyz/peersky-browser) and upload the generated ZIP from ZipifyTunes to [IPFS](https://docs.ipfs.tech/concepts/what-is-ipfs/) or [Hypercore](https://holepunch.to/). Then you can stream or download your opus s through [public HTTP gateways](https://ipfs.github.io/public-gateway-checker/) directly on your phone.
 
 ## Disclaimer
 
