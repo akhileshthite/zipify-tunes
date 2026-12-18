@@ -18,6 +18,7 @@ ZipifyTunes lets you take back control; your music, your files, your way.
   - Reads **title**, **artist**, **album**, **year**, **genre** (from many possible column names)
   - Searches the track on **YouTube**
   - Downloads the audio as **opus** using `youtube-dl-exec` / `yt-dlp`
+  - Fetches square **album art** from the **iTunes Search API**
   - Writes **ID3 tags** (title, artist, album, year, genre) and embeds the cover
 - Zips everything into `songs.zip` for you to download from the browser
 
@@ -28,7 +29,7 @@ ZipifyTunes lets you take back control; your music, your files, your way.
 - **Download:** `youtube-dl-exec` (yt-dlp) downloads and converts audio to opus  (saved temporarily inside an auto-generated folder like `opus s_123456789/`)
 - **Covers:** iTunes Search API provides square artwork, saved temporarily then embedded
 - **Tagging:** `ffmpeg` writes ID3 tags: title, artist, album, year, genre + embedded cover
-- **Packaging:** `archiver` builds a ZIP of all generated opus's and streams it back to your browser
+- **Packaging:** `archiver` builds a ZIP of all generated opus s and streams it back to your browser
 
 ## Install & run
 
@@ -37,7 +38,7 @@ Make sure you have Node.js installed:
 👉 https://nodejs.org
 
 ### ffmpeg
-FFmpeg handles audio processing, including embedding album art, writing opus metadata (ID3 tags), and packaging the final audio stream without re-encoding. It’s required because yt-dlp only downloads audio. FFmpeg does the tagging, cover embedding, and final opus  formatting.
+FFmpeg handles audio processing, including embedding album art, writing opus  metadata (ID3 tags), and packaging the final audio stream without re-encoding. It’s required because yt-dlp only downloads audio. FFmpeg does the tagging, cover embedding, and final opus  formatting.
 
 macOS (Homebrew):
 ```bash
@@ -67,7 +68,7 @@ cd zipify-tunes
 npm install
 
 # start the local server
-npm run dev
+npm run
 
 # then open 
 http://localhost:3000
@@ -83,14 +84,14 @@ http://localhost:3000
 
 3. Choose your CSV file
 
-4. Pick your opus quality (128 / 192 / 256 / 320 kbps or “Best”)
+4. Pick your opus  quality (128 / 192 / 256 / 320 kbps or “Best”)
 
-5. Click Download opus's
+5. Click Download opus s
 
 6. Wait for the progress bar to reach 100%
 
 7. Your browser will download `songs.zip` containing:
-    - opus's with:
+    - opus s with:
         - Clean file names
         - Embedded album cover
         - Title / Artist / Album / Year / Genre tags

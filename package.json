@@ -1,7 +1,7 @@
 {
   "name": "zipify-tunes",
   "version": "1.0.0",
-  "description": "Convert any playlist CSVs into MP3 files with metadata.",
+  "description": "Convert any playlist CSV or YouTube URLs into a ZIP of opus files with metadata and album art.",
   "license": "MIT",
   "author": "Akhilesh Thite",
   "repository": {
@@ -10,12 +10,22 @@
   },
   "type": "commonjs",
   "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
   "dependencies": {
     "archiver": "^7.0.1",
-    "csv-parser": "^3.2.0",
-    "express": "^5.1.0",
-    "multer": "^2.0.2",
-    "youtube-dl-exec": "^3.0.27",
+    "csv-parser": "^3.2.1",
+    "express": "^5.2.1",
+    "multer": "^2.3.0",
+    "youtube-dl-exec": "^3.1.20",
     "yt-search": "^2.13.1"
-  }
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "trustedDependencies": [
+    "youtube-dl-exec"
+  ]
 }

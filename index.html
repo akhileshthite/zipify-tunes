@@ -7,19 +7,22 @@
   <style>
     body {
       font-family: Arial, sans-serif;
+      background: #121013;
       padding: 30px;
       max-width: 600px;
+      color: white;
       margin: auto;
     }
     .status {
       margin-top: 20px;
       padding: 10px;
       border: 1px solid #ccc;
-      background: #f8f8f8;
-      height: 150px;
+      background: #2e2d2e;
+      height: 220px;
       overflow-y: auto;
       white-space: pre-wrap;
       font-size: 13px;
+      color: white;
     }
     .controls {
       margin-bottom: 15px;
@@ -32,13 +35,39 @@
       display: none;
     }
 
+    .mode-toggle {
+      margin-bottom: 15px;
+    }
+    .mode-toggle label {
+      margin-right: 16px;
+      cursor: pointer;
+    }
+
+    textarea#urlsInput {
+      width: 100%;
+      box-sizing: border-box;
+      min-height: 90px;
+      background: #2e2d2e;
+      color: white;
+      border: 1px solid #555;
+      font-family: monospace;
+      font-size: 13px;
+      padding: 8px;
+      resize: vertical;
+    }
+    .hint {
+      font-size: 12px;
+      color: #aaa;
+      margin: 4px 0 12px;
+    }
+
     /* Old-school progress bar */
     .progress-wrapper {
       margin-top: 20px;
     }
     .progress-container {
       width: 100%;
-      background: #ddd;
+      background: #000;
       border-radius: 4px;
       border: 1px solid #bbb;
       overflow: hidden;
@@ -74,17 +103,57 @@
     .footer:hover {
       text-decoration: none;
     }
+    .button {
+      background: #2e2d2e;
+      color: white;
+      border: none;
+      padding: 10px 26px;
+      text-align: center;
+      text-decoration: none;
+      display: inline-block;
+      font-size: 16px;
+      margin: 4px 2px;
+      transition-duration: 0.4s;
+      cursor: pointer;
+    }
+    .button:hover {
+      background: #98e79a;
+      color: #121013;
+      border: hidden;
+      border-color: white;
+      padding: 10px 26px;
+      text-align: center;
+      text-decoration: none;
+      display: inline-block;
+      font-size: 16px;
+      margin: 4px 2px;
+      transition-duration: 0.4s;
+      cursor: pointer;
+    }
   </style>
 </head>
 
 <body>
   <h1>ZipifyTunes</h1>
-  <p>Select your <b>songs.csv</b> file (song, artist, etc. columns)</p>
+
+  <div class="mode-toggle">
+    <label><input type="radio" name="mode" value="csv" checked onchange="onModeChange()"> From a CSV file</label>
+    <label><input type="radio" name="mode" value="urls" onchange="onModeChange()"> From YouTube URLs</label>
+  </div>
 
   <div class="controls">
-    <input type="file" id="csvFile" accept=".csv"><br><br>
+    <div id="csvModeControls">
+      <p>Select your <b>songs.csv</b> file (song, artist, etc. columns)</p>
+      <input type="file" id="csvFile" accept=".csv"><br><br>
+    </div>
 
-    <label for="quality">MP3 Quality:</label>
+    <div id="urlsModeControls" class="hidden">
+      <p>Paste YouTube video or playlist URLs (one per line)</p>
+      <textarea id="urlsInput" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.youtube.com/playlist?list=..."></textarea>
+      <div class="hint">Title/artist are guessed from each video's own title and channel — CSV metadata (album, year, genre) isn't available in this mode.</div>
+    </div>
+
+    <label for="quality">opus Quality:</label>
     <select id="quality">
       <option value="0">Best (VBR)</option>
       <option value="128">128 kbps</option>
@@ -94,7 +163,7 @@
     </select>
     <br><br>
 
-    <button onclick="uploadCSV()">Download MP3s</button>
+    <button class="button" onclick="startDownload()">Download opus's</button>
   </div>
 
   <!-- Progress wrapper (hidden until download starts) -->
@@ -114,10 +183,11 @@
       <a href="https://www.chosic.com/spotify-playlist-exporter/" target="_blank" rel="noopener noreferrer">
         https://www.chosic.com/spotify-playlist-exporter/
       </a>
+      — or just paste YouTube URLs directly, no CSV needed.
     </li>
-    <li>Upload the CSV here.</li>
+    <li>Upload the CSV, or paste your URLs, here.</li>
     <li>
-      Get a ZIP of MP3 files with the chosen quality, embedded album art, and metadata.
+      Get a ZIP of opus files with the chosen quality, embedded album art, and metadata.
     </li>
   </ol>
 
@@ -127,6 +197,7 @@
 
   <script>
     let progressTimer = null;
+    let lastLogIndex = 0;
 
     function log(msg) {
       const box = document.getElementById("statusBox");
@@ -134,119 +205,141 @@
       box.scrollTop = box.scrollHeight;
     }
 
-    function setProgress(done, total) {
-      const bar = document.getElementById("progressBar");
-      const text = document.getElementById("progressText");
+    function onModeChange() {
+      const mode = document.querySelector('input[name="mode"]:checked').value;
+      document.getElementById("csvModeControls").classList.toggle("hidden", mode !== "csv");
+      document.getElementById("urlsModeControls").classList.toggle("hidden", mode !== "urls");
+    }
 
+    function setProgressBar(done, total) {
+      const bar = document.getElementById("progressBar");
       if (!total || total === 0) {
         bar.style.width = "0%";
-        text.textContent = "Waiting…";
         return;
       }
 
       const pct = Math.round((done / total) * 100);
       bar.style.width = pct + "%";
-      text.textContent = `${done} / ${total} songs (${pct}%)`;
     }
 
-    function formatBytes(bytes) {
-      if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(1) + " GB";
-      return Math.round(bytes / 1024 ** 2) + " MB";
+    // Icon per log-entry status, so the running log reads at a glance.
+    const STATUS_ICON = { start: "…", success: "✓", skip: "⚠", error: "✗" };
+
+    function formatLogEntry(entry) {
+      const icon = STATUS_ICON[entry.status] || "•";
+      return `${icon} ${entry.message}`;
     }
 
-    function stopPolling() {
-      clearInterval(progressTimer);
-      progressTimer = null;
-      document.getElementById("progressWrapper").classList.add("hidden");
-    }
-
-    async function pollJob(jobId) {
-      let job;
+    async function pollProgress() {
       try {
-        const res = await fetch("/progress?job=" + encodeURIComponent(jobId));
-        if (!res.ok) {
-          // the job vanished (server restarted) — nothing more to wait for
-          stopPolling();
-          log("Lost track of the job on the server. Please try again.");
-          return;
+        const res = await fetch(`/progress?since=${lastLogIndex}`);
+        if (!res.ok) return;
+        const data = await res.json();
+
+
+        if (data.log && data.log.length) {
+          for (const entry of data.log) {
+            log(formatLogEntry(entry));
+          }
+          lastLogIndex = data.logLength;
         }
-        job = await res.json();
+
+        setProgressBar(data.done, data.total);
+
+        const text = document.getElementById("progressText");
+        if (data.total > 0) {
+          let label = `${data.done} / ${data.total} songs`;
+          if (data.current && data.current.title) {
+            const who = data.current.artist ? ` — ${data.current.artist}` : "";
+            label += ` (now: "${data.current.title}"${who})`;
+          }
+          text.textContent = label;
+        }
+
+        if (data.total > 0 && data.done >= data.total) {
+          // all songs processed on the server
+          clearInterval(progressTimer);
+          progressTimer = null;
+        }
       } catch (e) {
-        return; // transient network blip, try again next tick
+        // ignore polling errors
       }
-
-      setProgress(job.done, job.total);
-
-      if (job.status === "running") return;
-
-      stopPolling();
-
-      if (job.status === "error") {
-        log(job.error || "Server error.");
-        job.failures.forEach((f) => log("  • " + f));
-        return;
-      }
-
-      // status === "ready"
-      log(
-        `Got ${job.downloaded} of ${job.total} song(s), ${formatBytes(job.zipBytes)}` +
-          (job.failures.length ? ` — ${job.failures.length} failed:` : "")
-      );
-      job.failures.forEach((f) => log("  • " + f));
-
-      // Let the browser download the ZIP itself: it streams straight to disk
-      // with its own progress indicator instead of buffering it in the page.
-      window.location.href = "/download/" + encodeURIComponent(job.id);
-      log("Saving songs.zip — watch your browser's downloads.");
     }
 
-    async function uploadCSV() {
-      const fileInput = document.getElementById("csvFile");
+    async function startDownload() {
+      const mode = document.querySelector('input[name="mode"]:checked').value;
       const qualitySelect = document.getElementById("quality");
       const progressWrapper = document.getElementById("progressWrapper");
-
-      if (!fileInput.files.length) {
-        alert("Please select a CSV file.");
-        return;
-      }
-
-      if (progressTimer) {
-        log("A run is already in progress.");
-        return;
-      }
+      const statusBox = document.getElementById("statusBox");
 
       const formData = new FormData();
-      formData.append("csv", fileInput.files[0]);
+      formData.append("mode", mode);
       formData.append("quality", qualitySelect.value);
 
+      if (mode === "csv") {
+        const fileInput = document.getElementById("csvFile");
+        if (!fileInput.files.length) {
+          alert("Please select a CSV file.");
+          return;
+        }
+        formData.append("csv", fileInput.files[0]);
+      } else {
+        const urlsText = document.getElementById("urlsInput").value.trim();
+        if (!urlsText) {
+          alert("Please paste at least one YouTube URL.");
+          return;
+        }
+        formData.append("urls", urlsText);
+      }
+      statusBox.textContent = "";
+      lastLogIndex = 0;
       progressWrapper.classList.remove("hidden");
-      setProgress(0, 0);
-      log("Uploading CSV…");
+      setProgressBar(0, 0);
+      document.getElementById("progressText").textContent = "Waiting…";
 
-      let response;
-      try {
-        response = await fetch("/upload", { method: "POST", body: formData });
-      } catch (e) {
-        log("Could not reach the server. Is it running?");
+      log(mode === "csv" ? "Uploading CSV…" : "Sending URLs…");
+
+      // start polling progress as soon as we send request
+      if (!progressTimer) {
+        progressTimer = setInterval(pollProgress, 1000);
+      }
+
+      const response = await fetch("/upload", {
+        method: "POST",
+        body: formData
+      });
+
+      if (!response.ok) {
+        let msg = "Server error.";
+        try {
+          const err = await response.json();
+          if (err && err.error) msg = err.error;
+        } catch (e) {}
+        log(msg);
         progressWrapper.classList.add("hidden");
+        if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
         return;
       }
 
-      let body = null;
-      try {
-        body = await response.json();
-      } catch (e) {
-        // non-JSON body
-      }
+      // One last poll to catch any log lines that landed between the final
+      // poll tick and the response finishing.
+      await pollProgress();
 
-      if (!response.ok || !body?.jobId) {
-        log(body?.error || "Server error.");
-        progressWrapper.classList.add("hidden");
-        return;
-      }
+      log("Zipping up files…");
 
-      log("Downloading songs…");
-      progressTimer = setInterval(() => pollJob(body.jobId), 1000);
+      // Server sends a ZIP file of all opuss
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "songs.zip";
+      a.click();
+
+      log("Download ready!");
+
+      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+      progressWrapper.classList.add("hidden");
     }
   </script>
 </body>
